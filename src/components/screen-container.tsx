@@ -1,6 +1,5 @@
 import { ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedView } from '@/components/themed-view';
 import { BOTTOM_BAR_HEIGHT } from '@/components/custom-tab-bar';
@@ -13,7 +12,7 @@ type Props = {
 
 export function ScreenContainer({ children, scrollable = true, style }: Props) {
   const insets = useSafeAreaInsets();
-  const bottomPadding = BOTTOM_BAR_HEIGHT + insets.bottom + 16;
+  const bottomPadding = BOTTOM_BAR_HEIGHT + insets.bottom + 4;
 
   if (scrollable) {
     return (

@@ -90,6 +90,43 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 }
 
+async function uploadMultipart<T>(path: string, formData: FormData): Promise<T> {
+  const baseUrl = await getApiBaseUrl();
+  const token = await getAppToken();
+  const url = `${baseUrl}${path}`;
+
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.setRequestHeader('Accept', 'application/json');
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.timeout = 30000;
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          resolve(null as T);
+        }
+      } else {
+        reject(new ApiError(xhr.status, sanitizeError(xhr.responseText || 'Upload failed.')));
+      }
+    };
+
+    xhr.onerror = () => {
+      console.error('[Upload] XHR error:', xhr.status, xhr.responseText);
+      reject(new ApiError(0, 'Network error. Check your connection.'));
+    };
+
+    xhr.ontimeout = () => {
+      reject(new ApiError(0, 'Upload timed out.'));
+    };
+
+    xhr.send(formData);
+  });
+}
+
 export const api = {
   get: <T>(path: string, params?: Record<string, string | number>) =>
     request<T>(path, { params }),
@@ -102,6 +139,9 @@ export const api = {
 
   delete: <T>(path: string) =>
     request<T>(path, { method: 'DELETE' }),
+
+  upload: <T>(path: string, formData: FormData) =>
+    uploadMultipart<T>(path, formData),
 };
 
 export { ApiError };

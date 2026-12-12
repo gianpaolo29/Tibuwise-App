@@ -1,28 +1,26 @@
 import { useState, useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 
 import { CoinRow } from '@/components/coin-row';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { HistorySkeleton } from '@/components/skeleton';
 import { BOTTOM_BAR_HEIGHT } from '@/components/custom-tab-bar';
-import { DENOM } from '@/constants/denominations';
-import { useTheme } from '@/hooks/use-theme';
 import { useCoins } from '@/hooks/use-coins';
+import { useBalance } from '@/hooks/use-balance';
 import type { CoinData } from '@/lib/storage';
 
-type DenomFilter = number | undefined;
+const NS = 'Nunito-SemiBold';
+const NR = 'Nunito-Regular';
+
 type PeriodFilter = 'all' | 'week' | 'month';
 
-const DENOM_FILTERS: { label: string; value: DenomFilter }[] = [
-  { label: 'All', value: undefined },
-  { label: '₱1', value: 1 },
-  { label: '₱5', value: 5 },
-  { label: '₱10', value: 10 },
-  { label: '₱20', value: 20 },
+const PERIOD_FILTERS: { label: string; value: PeriodFilter; icon: keyof typeof Feather.glyphMap }[] = [
+  { label: 'Date', value: 'all', icon: 'calendar' },
+  { label: 'This Week', value: 'week', icon: 'clock' },
+  { label: 'This Month', value: 'month', icon: 'bar-chart-2' },
 ];
 
 function startOfWeek(): string {
@@ -65,117 +63,153 @@ function groupCoins(coins: CoinData[]): ListItem[] {
 }
 
 export default function HistoryScreen() {
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const [denomFilter, setDenomFilter] = useState<DenomFilter>(undefined);
+  const { data: balData } = useBalance();
   const [period, setPeriod] = useState<PeriodFilter>('all');
+  const [search, setSearch] = useState('');
 
   const from = period === 'week' ? startOfWeek() : period === 'month' ? startOfMonth() : undefined;
-  const { coins, loading, loadMore, refresh, hasMore } = useCoins({
-    denomination: denomFilter,
-    from,
-  });
+  const { coins, loading, loadMore, refresh, hasMore } = useCoins({ from });
 
-  const items = useMemo(() => groupCoins(coins), [coins]);
-  const totalAmount = coins.reduce((s, c) => s + c.denomination, 0);
-  const totalCoins = coins.length;
+  const filteredCoins = useMemo(() => {
+    if (!search.trim()) return coins;
+    const q = search.trim().toLowerCase();
+    return coins.filter((c) =>
+      `deposit ₱${c.denomination}`.toLowerCase().includes(q) ||
+      c.denomination.toString().includes(q)
+    );
+  }, [coins, search]);
 
-  const denomColor = (v: DenomFilter) => DENOM[v as keyof typeof DENOM];
+  const items = useMemo(() => groupCoins(filteredCoins), [filteredCoins]);
+  const balance = balData?.balance ?? 0;
+
+  if (loading && coins.length === 0) {
+    return <HistorySkeleton paddingTop={insets.top + 8} />;
+  }
 
   return (
-    <ThemedView style={s.flex}>
-      <SafeAreaView style={s.flex} edges={['top']}>
-        {/* Header */}
-        <View style={s.header}>
+    <View style={s.flex}>
+      {/* Header */}
+      <View style={[s.headerBg, { paddingTop: insets.top + 8 }]}>
+        <View style={s.headerRow}>
           <Pressable onPress={() => router.back()} hitSlop={12}>
-            <Feather name="arrow-left" size={24} color={theme.text} />
+            <Feather name="arrow-left" size={20} color="#1F2937" />
           </Pressable>
-          <ThemedText type="subtitle">History</ThemedText>
-          <View style={{ width: 24 }} />
+          <View style={s.headerCenter}>
+            <ThemedText style={s.headerTitle}>Transaction History</ThemedText>
+            <ThemedText style={s.headerBal}>
+              {`\u20B1${balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+            </ThemedText>
+          </View>
+          <View style={{ width: 20 }} />
         </View>
 
-        {/* Summary */}
-        <View style={s.summary}>
-          <ThemedText type="sectionTitle" style={{ fontVariant: ['tabular-nums'] }}>
-            ₱{totalAmount.toLocaleString()}
-          </ThemedText>
-          <ThemedText themeColor="textSecondary" type="small"> · {totalCoins} coin{totalCoins !== 1 ? 's' : ''}</ThemedText>
-        </View>
-
-        {/* Period filters */}
-        <View style={s.filterRow}>
-          {(['all', 'week', 'month'] as PeriodFilter[]).map((p) => (
-            <Pressable key={p} onPress={() => setPeriod(p)}
-              style={[s.periodChip, { backgroundColor: period === p ? theme.accent : theme.backgroundElement }]}>
-              <ThemedText type="smallBold" style={{ color: period === p ? '#FFF' : theme.text }}>
-                {p === 'all' ? 'All time' : p === 'week' ? 'This week' : 'This month'}
-              </ThemedText>
+        {/* Search */}
+        <View style={s.searchWrap}>
+          <Feather name="search" size={15} color="#9CA3AF" />
+          <TextInput
+            style={s.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search"
+            placeholderTextColor="#9CA3AF"
+          />
+          {search.length > 0 ? (
+            <Pressable onPress={() => setSearch('')} hitSlop={8}>
+              <Feather name="x" size={14} color="#9CA3AF" />
             </Pressable>
-          ))}
+          ) : null}
         </View>
 
-        {/* Denomination filters */}
+        {/* Filter chips */}
         <View style={s.filterRow}>
-          {DENOM_FILTERS.map((f) => {
-            const active = denomFilter === f.value;
-            const dc = f.value ? denomColor(f.value) : null;
+          {PERIOD_FILTERS.map((f) => {
+            const active = period === f.value;
             return (
-              <Pressable key={f.label} onPress={() => setDenomFilter(f.value)}
-                style={[
-                  s.denomChip,
-                  { backgroundColor: active ? (dc?.bg ?? theme.accent) : theme.backgroundElement,
-                    borderColor: active ? (dc?.text ?? theme.accent) : 'transparent', borderWidth: active ? 1.5 : 0 },
-                ]}>
-                <ThemedText type="smallBold" style={{ color: active ? (dc?.text ?? '#FFF') : theme.textSecondary }}>
-                  {f.label}
-                </ThemedText>
+              <Pressable key={f.value} onPress={() => setPeriod(f.value)}
+                style={[s.filterChip, active && s.filterChipActive]}>
+                <Feather name={f.icon} size={12} color={active ? '#1F2937' : '#9CA3AF'} />
+                <ThemedText style={[s.filterTxt, active && s.filterTxtActive]}>{f.label}</ThemedText>
               </Pressable>
             );
           })}
         </View>
+      </View>
 
-        {/* List */}
-        <FlatList
-          data={items}
-          keyExtractor={(item, i) => item.type === 'header' ? `h-${i}` : `c-${item.coin.id}`}
-          renderItem={({ item }) => {
-            if (item.type === 'header') {
-              return (
-                <View style={s.dayHead}>
-                  <ThemedText type="smallBold">{item.title}</ThemedText>
-                  <ThemedText type="smallBold" style={{ fontVariant: ['tabular-nums'] }}>₱{item.subtotal}</ThemedText>
-                </View>
-              );
-            }
-            return <CoinRow denomination={item.coin.denomination} depositedAt={item.coin.deposited_at} />;
-          }}
-          contentContainerStyle={[s.list, { paddingBottom: BOTTOM_BAR_HEIGHT + insets.bottom + 16 }]}
-          onEndReached={hasMore ? loadMore : undefined}
-          onEndReachedThreshold={0.3}
-          onRefresh={refresh}
-          refreshing={loading}
-          ListEmptyComponent={
-            <View style={s.empty}>
-              <ThemedText themeColor="textSecondary">No coins yet</ThemedText>
-              <Pressable onPress={() => router.back()}>
-                <ThemedText style={{ color: theme.accent, fontWeight: '600' }}>Go back</ThemedText>
-              </Pressable>
-            </View>
+      {/* Transaction list */}
+      <FlatList
+        data={items}
+        keyExtractor={(item, i) => item.type === 'header' ? `h-${i}` : `c-${item.coin.id}`}
+        renderItem={({ item }) => {
+          if (item.type === 'header') {
+            return (
+              <View style={s.dayHead}>
+                <ThemedText style={s.dayTitle}>{item.title}</ThemedText>
+                <ThemedText style={s.daySub}>{`\u20B1${item.subtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</ThemedText>
+              </View>
+            );
           }
-        />
-      </SafeAreaView>
-    </ThemedView>
+          return (
+            <View style={s.txRow}>
+              <CoinRow denomination={item.coin.denomination} depositedAt={item.coin.deposited_at} />
+            </View>
+          );
+        }}
+        ItemSeparatorComponent={() => <View style={s.separator} />}
+        contentContainerStyle={[s.list, { paddingBottom: BOTTOM_BAR_HEIGHT + insets.bottom + 4 }]}
+        onEndReached={hasMore ? loadMore : undefined}
+        onEndReachedThreshold={0.3}
+        onRefresh={refresh}
+        refreshing={loading}
+        ListEmptyComponent={
+          <View style={s.empty}>
+            <ThemedText style={{ fontSize: 36 }}>{'\uD83E\uDED9'}</ThemedText>
+            <ThemedText style={{ color: '#9CA3AF', fontFamily: NS, fontSize: 13 }}>No transactions yet</ThemedText>
+            <Pressable onPress={() => router.back()}>
+              <ThemedText style={{ color: '#208AEF', fontFamily: NS, fontSize: 13 }}>Go back</ThemedText>
+            </Pressable>
+          </View>
+        }
+      />
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  flex: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
-  summary: { flexDirection: 'row', alignItems: 'baseline', paddingHorizontal: 16, marginBottom: 8 },
-  filterRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, marginBottom: 6 },
-  periodChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14 },
-  denomChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+  flex: { flex: 1, backgroundColor: '#F8F9FB' },
+
+  // ── Header ──
+  headerBg: { backgroundColor: '#FFFFFF', paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F0F0F0' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  headerCenter: { alignItems: 'center' },
+  headerTitle: { fontSize: 15, fontFamily: NS, color: '#1F2937' },
+  headerBal: { fontSize: 12, fontFamily: NR, color: '#9CA3AF', marginTop: 1 },
+
+  // ── Search ──
+  searchWrap: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#F3F4F6', borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 8, marginBottom: 10,
+  },
+  searchInput: { flex: 1, fontSize: 13, fontFamily: NR, color: '#1F2937', padding: 0 },
+
+  // ── Filters ──
+  filterRow: { flexDirection: 'row', gap: 6 },
+  filterChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 10, paddingVertical: 6,
+    borderRadius: 8, borderWidth: 1, borderColor: '#E5E7EB',
+  },
+  filterChipActive: { borderColor: '#1F2937', backgroundColor: '#F9FAFB' },
+  filterTxt: { fontSize: 11, fontFamily: NS, color: '#9CA3AF' },
+  filterTxtActive: { color: '#1F2937' },
+
+  // ── List ──
   list: { paddingHorizontal: 16 },
-  dayHead: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 16, paddingBottom: 4 },
+  dayHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 16, paddingBottom: 6 },
+  dayTitle: { fontSize: 12, fontFamily: NS, color: '#6B7280' },
+  daySub: { fontSize: 12, fontFamily: NS, color: '#6B7280', fontVariant: ['tabular-nums'] },
+  txRow: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, borderRadius: 0 },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: '#F0F0F0', marginLeft: 54 },
   empty: { alignItems: 'center', gap: 8, paddingVertical: 48 },
 });

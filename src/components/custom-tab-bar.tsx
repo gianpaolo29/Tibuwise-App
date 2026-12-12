@@ -5,8 +5,8 @@ import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 
-const INDIGO = '#5046E5';
-const INDIGO_SOFT = '#B0ADF0';
+const BLUE = '#208AEF';
+const BLUE_SOFT = '#93C5FD';
 export const BOTTOM_BAR_HEIGHT = 70;
 const BAR_H = BOTTOM_BAR_HEIGHT;
 const CORNER = 28;
@@ -49,7 +49,7 @@ function TabButton({
       hitSlop={10}
       style={({ pressed }) => [styles.tab, { transform: [{ scale: pressed ? 0.95 : 1 }] }]}>
       <View style={[styles.topIndicator, { opacity: active ? 1 : 0 }]} />
-      {render(active ? INDIGO : INDIGO_SOFT)}
+      {render(active ? BLUE : BLUE_SOFT)}
     </Pressable>
   );
 }
@@ -68,7 +68,7 @@ export function CustomTabBar({ state, navigateToTab }: TabBarProps) {
       {width > 0 && (
         <View style={[styles.barShadow, { height: totalH }]}>
           <Svg width={width} height={totalH} viewBox={`0 0 ${width} ${totalH}`}>
-            <Path d={barPath(width)} fill="#FFFFFF" />
+            <Path d={barPath(width)} fill="#FFFFFF" stroke="#E2E8F0" strokeWidth={1} />
           </Svg>
         </View>
       )}
@@ -118,12 +118,12 @@ const styles = StyleSheet.create({
     bottom: 0,
     ...Platform.select({
       ios: {
-        shadowColor: '#1B1464',
-        shadowOpacity: 0.08,
-        shadowRadius: 16,
+        shadowColor: '#000000',
+        shadowOpacity: 0.18,
+        shadowRadius: 10,
         shadowOffset: { width: 0, height: -6 },
       },
-      android: { elevation: 12 },
+      android: { elevation: 8 },
     }),
   },
   row: {
@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
     height: 3,
     borderBottomLeftRadius: 2,
     borderBottomRightRadius: 2,
-    backgroundColor: INDIGO,
+    backgroundColor: BLUE,
   },
   fab: {
     position: 'absolute',
@@ -155,12 +155,12 @@ const styles = StyleSheet.create({
     width: FAB,
     height: FAB,
     borderRadius: FAB / 2,
-    backgroundColor: INDIGO,
+    backgroundColor: BLUE,
     alignItems: 'center',
     justifyContent: 'center',
     ...Platform.select({
       ios: {
-        shadowColor: INDIGO,
+        shadowColor: BLUE,
         shadowOpacity: 0.35,
         shadowRadius: 12,
         shadowOffset: { width: 0, height: 6 },

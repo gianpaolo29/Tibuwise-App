@@ -1,30 +1,28 @@
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { sweet } from '@/lib/alert';
-import { setAppToken } from '@/lib/storage';
+import { setAppToken, setDeviceId, getPhoneId } from '@/lib/storage';
 import { notifyAuthChanged } from '@/lib/auth-state';
 
+const NB = 'Nunito-ExtraBold';
+const NB2 = 'Nunito-Bold';
+const NS = 'Nunito-SemiBold';
+const NR = 'Nunito-Regular';
 const CODE_LENGTH = 6;
 
 type InputRef = { focus: () => void } | null;
-type Step = 'code' | 'name';
 
 export default function PairScreen() {
-  const theme = useTheme();
-  const [step, setStep] = useState<Step>('code');
+  const insets = useSafeAreaInsets();
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [jarName, setJarName] = useState('');
-  const [savingName, setSavingName] = useState(false);
   const inputs = useRef<InputRef[]>([]);
 
   const code = digits.join('');
@@ -56,14 +54,17 @@ export default function PairScreen() {
     setLoading(true);
     setError('');
     try {
-      const res = await api.post<{ token: string; device_name: string }>('/v1/pair', { code });
+      const phoneId = await getPhoneId();
+      const res = await api.post<{ token: string; device_id: number; device_name: string }>('/v1/pair', { code, phone_id: phoneId });
       if (!res.token || typeof res.token !== 'string' || res.token.length < 10) {
         throw new Error('Invalid response from server.');
       }
       await setAppToken(res.token);
-      setStep('name');
-    } catch (e) {
-      setError('Invalid or expired code. Check the jar screen.');
+      if (res.device_id) await setDeviceId(res.device_id);
+      sweet.successModal('Paired!', 'Your jar is now connected.');
+      notifyAuthChanged();
+    } catch (e: any) {
+      setError(e?.message || 'Invalid or expired code. Check the jar screen.');
       setDigits(Array(CODE_LENGTH).fill(''));
       inputs.current[0]?.focus();
     } finally {
@@ -71,74 +72,29 @@ export default function PairScreen() {
     }
   };
 
-  const handleSaveName = async () => {
-    const name = jarName.trim();
-    if (name.length > 0) {
-      setSavingName(true);
-      try {
-        await api.put('/v1/app/device', { name });
-      } catch {}
-      setSavingName(false);
-    }
-    sweet.success('All set!', name ? `"${name}" is ready.` : 'Your jar is ready.');
-    notifyAuthChanged();
-  };
-
-  if (step === 'name') {
-    return (
-      <ThemedView style={s.flex}>
-        <SafeAreaView style={s.safe}>
-          <View style={s.content}>
-            <View style={[s.jarCircle, { backgroundColor: theme.primaryLight }]}>
-              <ThemedText style={{ fontSize: 48 }}>🫙</ThemedText>
-            </View>
-
-            <ThemedText type="title" style={{ textAlign: 'center' }}>Name your jar</ThemedText>
-            <ThemedText themeColor="textSecondary" style={{ textAlign: 'center', lineHeight: 20 }}>
-              Give it a name that shows{'\n'}on the jar's screen.
-            </ThemedText>
-
-            <TextInput
-              style={[s.nameInput, { color: theme.text, backgroundColor: theme.backgroundElement, borderColor: jarName ? theme.accent : theme.border }]}
-              value={jarName}
-              onChangeText={setJarName}
-              placeholder="e.g. Ipon ni Gian"
-              placeholderTextColor={theme.textSecondary}
-              maxLength={16}
-              autoFocus
-            />
-
-            <Pressable onPress={handleSaveName} disabled={savingName}
-              style={[s.pairBtn, { backgroundColor: theme.accent }]}>
-              <ThemedText style={{ color: '#FFF', fontWeight: '600', fontSize: 16 }}>
-                {savingName ? 'Saving…' : jarName.trim() ? 'Save' : 'Skip'}
-              </ThemedText>
-            </Pressable>
-          </View>
-
-          <ThemedText themeColor="textSecondary" type="small" style={{ textAlign: 'center', paddingBottom: 20 }}>
-            You can change this later in Settings.
-          </ThemedText>
-        </SafeAreaView>
-      </ThemedView>
-    );
-  }
-
   return (
-    <ThemedView style={s.flex}>
-      <SafeAreaView style={s.safe}>
-        <View style={s.content}>
-          {/* Illustration */}
-          <View style={[s.jarCircle, { backgroundColor: theme.primaryLight }]}>
-            <ThemedText style={{ fontSize: 48 }}>🫙</ThemedText>
+    <View style={s.flex}>
+      {/* Blue header */}
+      <LinearGradient
+        colors={['#208AEF', '#1565C0', '#0D47A1']}
+        style={[s.header, { paddingTop: insets.top + 24 }]}
+      >
+        <View style={s.iconRing}>
+          <View style={s.iconInner}>
+            <Feather name="link" size={32} color="#208AEF" />
           </View>
+        </View>
+        <ThemedText style={s.headerTitle}>Pair your jar</ThemedText>
+        <ThemedText style={s.headerSub}>
+          {'Enter the 6-digit code shown\non your jar\u2019s screen'}
+        </ThemedText>
+      </LinearGradient>
 
-          <ThemedText type="title" style={{ textAlign: 'center' }}>Pair your jar</ThemedText>
-          <ThemedText themeColor="textSecondary" style={{ textAlign: 'center', lineHeight: 20 }}>
-            Enter the 6-digit code shown{'\n'}on your jar's screen.
-          </ThemedText>
-
-          {/* Code boxes */}
+      {/* Body */}
+      <View style={s.body}>
+        {/* Code input */}
+        <View style={s.codeSection}>
+          <ThemedText style={s.codeLabel}>Pairing Code</ThemedText>
           <View style={s.codeRow}>
             {digits.map((d, i) => (
               <TextInput
@@ -146,8 +102,8 @@ export default function PairScreen() {
                 ref={(r: InputRef) => { inputs.current[i] = r; }}
                 style={[
                   s.codeBox,
-                  { color: theme.text, backgroundColor: theme.backgroundElement, borderColor: d ? theme.accent : theme.border },
-                  error ? { borderColor: theme.danger } : null,
+                  d ? s.codeBoxFilled : null,
+                  error ? s.codeBoxError : null,
                 ]}
                 value={d}
                 onChangeText={(t) => handleDigit(t, i)}
@@ -161,49 +117,141 @@ export default function PairScreen() {
           </View>
 
           {error ? (
-            <ThemedText style={{ color: theme.danger, fontSize: 13, textAlign: 'center' }}>{error}</ThemedText>
+            <View style={s.errorRow}>
+              <Feather name="alert-circle" size={14} color="#EF4444" />
+              <ThemedText style={s.errorText}>{error}</ThemedText>
+            </View>
           ) : null}
-
-          {/* Pair button */}
-          <Pressable onPress={handlePair} disabled={!isReady || loading}
-            style={[s.pairBtn, { backgroundColor: isReady ? theme.accent : theme.backgroundSelected }]}>
-            <ThemedText style={{ color: isReady ? '#FFF' : theme.textSecondary, fontWeight: '600', fontSize: 16 }}>
-              {loading ? 'Pairing…' : 'Pair'}
-            </ThemedText>
-          </Pressable>
-
-          {/* Help */}
-          <Pressable>
-            <ThemedText style={{ color: theme.accent, fontSize: 13, fontWeight: '500' }}>
-              Where's the code?
-            </ThemedText>
-          </Pressable>
-          <ThemedText themeColor="textSecondary" type="small" style={{ textAlign: 'center', marginTop: 4 }}>
-            Hold the jar's button for 5 seconds{'\n'}to show a new pairing code.
-          </ThemedText>
         </View>
 
-        <ThemedText themeColor="textSecondary" type="small" style={{ textAlign: 'center', paddingBottom: 20 }}>
-          No account needed. The code links{'\n'}this phone to one jar.
+        {/* Help section */}
+        <View style={s.helpCard}>
+          <View style={s.helpRow}>
+            <View style={s.helpIcon}>
+              <Feather name="help-circle" size={16} color="#208AEF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <ThemedText style={s.helpTitle}>{"Where\u2019s the code?"}</ThemedText>
+              <ThemedText style={s.helpSub}>
+                Hold the jar button for 5 seconds to display a new pairing code on the LCD screen.
+              </ThemedText>
+            </View>
+          </View>
+        </View>
+
+        {/* Steps */}
+        <View style={s.stepsWrap}>
+          <StepItem number="1" text="Press and hold the jar button" />
+          <StepItem number="2" text="Wait for the 6-digit code" />
+          <StepItem number="3" text="Enter the code above" />
+        </View>
+      </View>
+
+      {/* Bottom */}
+      <View style={[s.bottom, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <Pressable onPress={handlePair} disabled={!isReady || loading}>
+          <LinearGradient
+            colors={isReady ? ['#208AEF', '#1565C0'] : ['#E5E7EB', '#D1D5DB']}
+            style={s.pairBtn}
+          >
+            {loading ? <ActivityIndicator color="#FFF" size="small" /> : (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Feather name="link" size={18} color={isReady ? '#FFF' : '#9CA3AF'} />
+                <ThemedText style={[s.pairBtnTxt, !isReady && { color: '#9CA3AF' }]}>
+                  {loading ? 'Pairing...' : 'Pair Device'}
+                </ThemedText>
+              </View>
+            )}
+          </LinearGradient>
+        </Pressable>
+        <ThemedText style={s.disclaimer}>
+          No account needed. The code links this phone to one jar.
         </ThemedText>
-      </SafeAreaView>
-    </ThemedView>
+      </View>
+    </View>
+  );
+}
+
+function StepItem({ number, text }: { number: string; text: string }) {
+  return (
+    <View style={s.stepRow}>
+      <View style={s.stepBadge}>
+        <ThemedText style={s.stepNum}>{number}</ThemedText>
+      </View>
+      <ThemedText style={s.stepText}>{text}</ThemedText>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  flex: { flex: 1 },
-  safe: { flex: 1, justifyContent: 'space-between' },
-  content: { alignItems: 'center', gap: 16, paddingHorizontal: 32, paddingTop: 60 },
-  jarCircle: { width: 100, height: 100, borderRadius: 50, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  codeRow: { flexDirection: 'row', gap: 8, marginVertical: 8 },
+  flex: { flex: 1, backgroundColor: '#F8F9FB' },
+
+  // Header
+  header: {
+    alignItems: 'center', paddingBottom: 28,
+    borderBottomLeftRadius: 32, borderBottomRightRadius: 32,
+    gap: 10,
+  },
+  iconRing: {
+    width: 72, height: 72, borderRadius: 36,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center', justifyContent: 'center', marginBottom: 4,
+  },
+  iconInner: {
+    width: 52, height: 52, borderRadius: 26,
+    backgroundColor: '#FFF',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  headerTitle: { fontSize: 24, fontFamily: NB, color: '#FFF' },
+  headerSub: { fontSize: 13, fontFamily: NR, color: 'rgba(255,255,255,0.7)', textAlign: 'center', lineHeight: 20 },
+
+  // Body
+  body: { flex: 1, paddingHorizontal: 24, paddingTop: 24, gap: 20 },
+
+  // Code input
+  codeSection: { alignItems: 'center', gap: 12 },
+  codeLabel: { fontSize: 12, fontFamily: NS, color: '#6B7280', letterSpacing: 0.5 },
+  codeRow: { flexDirection: 'row', gap: 10 },
   codeBox: {
-    width: 46, height: 56, borderRadius: 12, borderWidth: 2,
-    textAlign: 'center', fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'],
+    width: 48, height: 58, borderRadius: 14, borderWidth: 1.5, borderColor: '#E5E7EB',
+    backgroundColor: '#FFF', textAlign: 'center',
+    fontSize: 24, fontFamily: NB, color: '#1F2937',
+    fontVariant: ['tabular-nums'],
   },
-  pairBtn: { width: '100%', padding: 16, borderRadius: 14, alignItems: 'center', marginTop: 8 },
-  nameInput: {
-    width: '100%', padding: 14, borderRadius: 12, borderWidth: 2,
-    fontSize: 18, fontWeight: '600', textAlign: 'center', marginVertical: 8,
+  codeBoxFilled: { borderColor: '#208AEF', backgroundColor: '#FAFCFF' },
+  codeBoxError: { borderColor: '#EF4444', backgroundColor: '#FEF2F2' },
+
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  errorText: { fontSize: 12, fontFamily: NR, color: '#EF4444' },
+
+  // Help card
+  helpCard: {
+    backgroundColor: '#FFF', borderRadius: 14, padding: 14,
   },
+  helpRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  helpIcon: {
+    width: 32, height: 32, borderRadius: 10,
+    backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center',
+  },
+  helpTitle: { fontSize: 13, fontFamily: NS, color: '#1F2937' },
+  helpSub: { fontSize: 11, fontFamily: NR, color: '#9CA3AF', lineHeight: 16, marginTop: 2 },
+
+  // Steps
+  stepsWrap: { gap: 10 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stepBadge: {
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center',
+  },
+  stepNum: { fontSize: 12, fontFamily: NB2, color: '#208AEF' },
+  stepText: { fontSize: 13, fontFamily: NR, color: '#6B7280' },
+
+  // Bottom
+  bottom: {
+    paddingHorizontal: 24, paddingTop: 12,
+    backgroundColor: '#F8F9FB',
+  },
+  pairBtn: { paddingVertical: 16, borderRadius: 14, alignItems: 'center' },
+  pairBtnTxt: { fontSize: 16, fontFamily: NB2, color: '#FFF' },
+  disclaimer: { fontSize: 11, fontFamily: NR, color: '#9CA3AF', textAlign: 'center', marginTop: 10 },
 });

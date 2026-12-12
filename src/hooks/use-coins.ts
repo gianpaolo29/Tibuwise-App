@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { clearAppToken } from '@/lib/storage';
 import type { CoinData } from '@/lib/storage';
+import { disconnectEcho } from '@/lib/echo';
+import { notifyAuthChanged } from '@/lib/auth-state';
 
 type PaginatedCoins = {
   data: CoinData[];
@@ -44,6 +47,12 @@ export function useCoins(filters?: Filters) {
         setLastPage(result.last_page);
         setError(null);
       } catch (e) {
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+          await clearAppToken();
+          disconnectEcho();
+          notifyAuthChanged();
+          return;
+        }
         setError(e instanceof Error ? e.message : 'Failed to fetch');
       } finally {
         setLoading(false);

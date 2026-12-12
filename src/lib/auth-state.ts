@@ -11,5 +11,20 @@ export function onAuthChange(fn: Listener) {
 }
 
 export function notifyAuthChanged() {
-  listeners.forEach((fn) => fn());
+  [...listeners].forEach((fn) => { try { fn(); } catch {} });
+}
+
+// Profile change notifier so home screen updates when name/avatar changes
+const profileListeners: Listener[] = [];
+
+export function onProfileChange(fn: Listener) {
+  profileListeners.push(fn);
+  return () => {
+    const i = profileListeners.indexOf(fn);
+    if (i >= 0) profileListeners.splice(i, 1);
+  };
+}
+
+export function notifyProfileChanged() {
+  [...profileListeners].forEach((fn) => { try { fn(); } catch {} });
 }
